@@ -15,7 +15,7 @@ builds:
     env:
       - CGO_ENABLED=0
     # The platforms the manifest lists.
-    goos: [darwin, linux]
+    goos: [darwin, linux, windows]
     goarch: [arm64, amd64]
     flags:
       - -trimpath
@@ -25,7 +25,11 @@ builds:
 archives:
   - id: default
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Windows unpacks a zip out of the box; a tar.gz needs a tool.
     formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     files:
       - LICENSE
       - README.md

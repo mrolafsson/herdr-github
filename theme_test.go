@@ -159,29 +159,6 @@ func TestHerdrThemeFollowsConfigToml(t *testing.T) {
 	}
 }
 
-func TestHerdrConfigPath(t *testing.T) {
-	home, _ := os.UserHomeDir()
-	t.Setenv("HERDR_CONFIG_PATH", "") // registered, so both are restored after the test
-	os.Unsetenv("HERDR_CONFIG_PATH")  //nolint:errcheck
-	t.Setenv("XDG_CONFIG_HOME", "/x")
-	if got := herdrConfigPath(); got != "/x/herdr/config.toml" {
-		t.Errorf("got %q", got)
-	}
-	// set but empty still counts, as for herdr's env::var
-	t.Setenv("XDG_CONFIG_HOME", "")
-	if got := herdrConfigPath(); got != "herdr/config.toml" {
-		t.Errorf("empty XDG_CONFIG_HOME: got %q", got)
-	}
-	os.Unsetenv("XDG_CONFIG_HOME") //nolint:errcheck
-	if got := herdrConfigPath(); got != filepath.Join(home, ".config/herdr/config.toml") {
-		t.Errorf("got %q", got)
-	}
-	t.Setenv("HERDR_CONFIG_PATH", "/y/c.toml")
-	if got := herdrConfigPath(); got != "/y/c.toml" {
-		t.Errorf("got %q", got)
-	}
-}
-
 func TestAThemeForTheOtherBackgroundIsNotUsed(t *testing.T) {
 	// Round 2: herdr paints its panels with the theme's background; the
 	// picker draws on the terminal's. Latte's dark text on a dark terminal

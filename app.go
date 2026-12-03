@@ -21,7 +21,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -745,7 +744,7 @@ func startJob(req appRequest) (any, error) {
 	cmd := jobCmd(self, args, logPath)
 	if cmd == nil {
 		cmd = exec.Command(self, args...)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		detach(cmd)
 		if logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 			cmd.Stdout, cmd.Stderr = logf, logf
 			defer logf.Close()
@@ -821,9 +820,4 @@ func jobAnswer(id string) (any, error) {
 		return gone("it didn't start")
 	}
 	return out, nil
-}
-
-// processAlive says whether a process is still running.
-func processAlive(pid int) bool {
-	return syscall.Kill(pid, 0) == nil
 }

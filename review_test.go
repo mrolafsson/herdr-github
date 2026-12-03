@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,6 +20,7 @@ import (
 // A same-repo branch "alice/fix" and alice's fork PR from "fix" share a
 // local branch name. Neither PR may open or remove the other's worktree.
 func TestForkAndRepoBranchNamesCantCollide(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -56,6 +56,7 @@ func TestForkAndRepoBranchNamesCantCollide(t *testing.T) {
 // The main checkout is the repo, never "the PR's worktree", even when it
 // happens to be on the PR's branch.
 func TestMainCheckoutIsNotAPRWorktree(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -75,6 +76,7 @@ func TestMainCheckoutIsNotAPRWorktree(t *testing.T) {
 // A checkout mapped under "repos" because its remote uses an SSH host alias
 // still gets worktrees.
 func TestMappedCheckoutWithSSHAlias(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -92,21 +94,8 @@ func TestMappedCheckoutWithSSHAlias(t *testing.T) {
 }
 
 // The kickoff prompt reaches the child even when this process moves on (and
-// exits) straight after starting it.
-func TestStartWithInputDeliversAllOfStdin(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "got")
-	prompt := strings.Repeat("prompt text ", 4000) // ~48KB
-	cmd := exec.Command("sh", "-c", "sleep 0.2; cat > "+out)
-	if err := startWithInput(cmd, prompt); err != nil {
-		t.Fatal(err)
-	}
-	// No waiting on the pipe's copy: the write is done already.
-	_ = cmd.Wait()
-	got, _ := os.ReadFile(out)
-	if string(got) != prompt {
-		t.Fatalf("child read %d of %d bytes", len(got), len(prompt))
-	}
-}
+// exits) straight after starting it: TestStartWithInputDeliversAllOfStdin,
+// Unix-only (it runs sh), in platform_unix_test.go.
 
 func spaceIn(f fixture, dir string) workspaceInfo { return wsAt("w1", dir, f.clone, nil) }
 
@@ -134,6 +123,7 @@ func TestLabelHeadForTrackingAndUnpushedBranches(t *testing.T) {
 
 // While GitHub fails, events don't each ask it again.
 func TestTickBacksOffAfterAFailure(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -168,6 +158,7 @@ func TestTickBacksOffAfterAFailure(t *testing.T) {
 // A space that moved to another branch while GitHub was unreachable loses
 // the old branch's label rather than keep a PR that isn't its own.
 func TestOfflineBranchSwitchDropsTheOldLabel(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -329,6 +320,7 @@ func TestRepoSwitchBackDropsOldPages(t *testing.T) {
 // A PR closed and reopened from the same branch is the same head: its new
 // number takes the branch over.
 func TestReopenedPRTakesOverItsBranch(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -349,6 +341,7 @@ func TestReopenedPRTakesOverItsBranch(t *testing.T) {
 // A fork's branch set up before branches were marked (it pulls from the
 // fork) is still that PR's.
 func TestUnmarkedForkBranchSetUpForTheForkIsAccepted(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -362,6 +355,7 @@ func TestUnmarkedForkBranchSetUpForTheForkIsAccepted(t *testing.T) {
 
 // o/r on another GitHub you use is a different repo: never its checkout.
 func TestAnotherGitHubsRepoIsNotAnAlias(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)

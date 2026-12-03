@@ -194,7 +194,9 @@ func findCheckout(ctx context.Context, cfg config, r repoRef, invoked ...string)
 			continue
 		}
 		if top, err := git(ctx, expandHome(d), "rev-parse", "--show-toplevel"); err == nil {
-			dirs = append(dirs, top)
+			// git answers with forward slashes on Windows: filepath's form,
+			// for comparing and handing on to herdr.
+			dirs = append(dirs, filepath.FromSlash(top))
 		}
 	}
 	if wss, err := listWorkspacesFn(); err == nil {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -145,6 +145,12 @@ func openWorktree(ctx context.Context, cfg config, pr pullRequest, dir string) (
 	rem, ok := remoteForCheckout(ctx, cfg, dir, pr.repo())
 	if !ok {
 		return nil, false, fmt.Errorf("%s has no remote for %s", dir, pr.repo())
+	}
+	// A Windows checkout is given up on while herdr's Windows support lands:
+	// the cmd herdr sends and the shell quoting around it are untested there,
+	// so it would more likely break the checkout than open a worktree.
+	if runtime.GOOS == "windows" {
+		return nil, false, fmt.Errorf("making a worktree isn't supported on Windows yet: make one with `git worktree add` and open it as a space")
 	}
 	// The fetch goes into a remote-tracking ref of our own naming for a
 	// fork's PR, never into a local branch that might hold your work.
@@ -289,7 +295,7 @@ func spawnDetached(stdin string, args ...string) error {
 	defer logf.Close()
 	cmd := exec.Command(self, args...)
 	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	detach(cmd)
 	if err := startWithInput(cmd, stdin); err != nil {
 		return err
 	}

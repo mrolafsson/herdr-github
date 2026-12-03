@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -115,6 +116,9 @@ func TestAppJobAnswersOnce(t *testing.T) {
 // The app's worktrees go where its own worktree mod puts them, from the
 // PR's head; a second ask finds the first; a fork's pushes go to the fork.
 func TestAppWorktree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("worktree making is refused on Windows (openWorktree)")
+	}
 	f := gitFixture(t)
 	home, _ := filepath.EvalSymlinks(t.TempDir())
 	t.Setenv("HOME", home)

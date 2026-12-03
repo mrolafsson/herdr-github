@@ -43,18 +43,71 @@ mkdir -p "$dest" && mv "$tmp/herdr-github" "$bin.new" && chmod 755 "$bin.new" &&
 printf '%s' "$bin"
 `;
 
+// Windows gets its provisioning in PowerShell, not sh: no sh lives there (a
+// bare one is WSL's at best, where gh isn't signed in and the .exe doesn't
+// run), and every Windows has PowerShell. Prints the binary's path; exit 3
+// means "not Windows", for a Unix machine that has pwsh installed too.
+const WIN_PROVISION = String.raw`
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { exit 3 }
+$v = '__V__'
+$dest = Join-Path $env:USERPROFILE ".local\share\herdr-github\app\$v"
+$bin = Join-Path $dest 'herdr-github.exe'
+if (Test-Path -LiteralPath $bin) { Write-Output $bin; exit 0 }
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$name = 'herdr-github_' + $v + '_windows_' + $arch + '.zip'
+$url = 'https://github.com/mrolafsson/herdr-github/releases/download/v' + $v
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('herdr-github-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+  try {
+    Invoke-WebRequest -Uri ($url + '/' + $name) -OutFile (Join-Path $tmp $name)
+    Invoke-WebRequest -Uri ($url + '/checksums.txt') -OutFile (Join-Path $tmp 'checksums.txt')
+  } catch { throw ('couldn''t download herdr-github ' + $v) }
+  $line = Select-String -Path (Join-Path $tmp 'checksums.txt') -Pattern (' ' + [regex]::Escape($name) + '$')
+  $want = if ($line) { ($line.Line -split '\s+')[0] } else { '' }
+  $have = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $tmp $name)).Hash.ToLower()
+  if (-not $want -or $want -ne $have) { throw ('herdr-github ' + $v + " didn't match its checksum") }
+  Expand-Archive -LiteralPath (Join-Path $tmp $name) -DestinationPath $tmp -Force
+  New-Item -ItemType Directory -Path $dest -Force | Out-Null
+  Move-Item -LiteralPath (Join-Path $tmp 'herdr-github.exe') -Destination $bin -Force
+  Write-Output $bin
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+} finally {
+  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+`;
+
 const binaries = new Map();
 function binary(machine) {
   const k = machine ?? "";
   if (!binaries.has(k)) {
-    const p = exec("sh", ["-c", PROVISION, "sh", GITHUB_VERSION], { on: machine }).then((r) => {
-      if (r.code !== 0 || !r.stdout.trim()) throw new Error(r.stderr.trim().split("\n").pop() || `herdr-github: exit ${r.code}`);
-      return r.stdout.trim();
-    });
+    const p = provision(machine);
     p.catch(() => binaries.delete(k));
     binaries.set(k, p);
   }
   return binaries.get(k);
+}
+
+// Puts the release on a machine, once: PowerShell where it's Windows (pwsh,
+// else the powershell.exe every Windows has), sh where it isn't.
+async function provision(machine) {
+  for (const ps of ["pwsh", "powershell.exe"]) {
+    let r;
+    try {
+      r = await exec(ps, ["-NoProfile", "-NonInteractive", "-Command", WIN_PROVISION.replace("__V__", GITHUB_VERSION)], { on: machine });
+    } catch {
+      continue; // no such command: not a Windows machine
+    }
+    if (r.code === 3) break; // PowerShell, but not Windows: sh below
+    if (r.code !== 0 || !r.stdout.trim()) throw new Error(r.stderr.trim().split("\n").pop() || `herdr-github: exit ${r.code}`);
+    return { bin: r.stdout.trim(), win: true };
+  }
+  const r = await exec("sh", ["-c", PROVISION, "sh", GITHUB_VERSION], { on: machine });
+  if (r.code !== 0 || !r.stdout.trim()) throw new Error(r.stderr.trim().split("\n").pop() || `herdr-github: exit ${r.code}`);
+  return { bin: r.stdout.trim(), win: false };
 }
 
 // What herdr-github answered with an error: why, and what it means.
@@ -68,8 +121,12 @@ class AppError extends Error {
 
 // One request to herdr-github on a machine (null: this one).
 async function ask(req, machine) {
-  const bin = await binary(machine);
-  const r = await exec("sh", ["-c", 'exec "$0" app "$1"', bin, JSON.stringify(req)], { on: machine });
+  const { bin, win } = await binary(machine);
+  // Windows runs the .exe itself, never through sh (a bare "sh" there can be
+  // WSL's, where gh isn't signed in and the .exe doesn't run).
+  const r = win
+    ? await exec(bin, ["app", JSON.stringify(req)], { on: machine })
+    : await exec("sh", ["-c", 'exec "$0" app "$1"', bin, JSON.stringify(req)], { on: machine });
   let res;
   try {
     res = JSON.parse(r.stdout);

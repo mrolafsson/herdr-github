@@ -8,11 +8,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
+
+// A test that drives openWorktree runs its herdr worktree.create call, whose
+// Windows command openWorktree refuses: nothing else it covers can run there.
+func skipWorktreeOnWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("worktree making is refused on Windows (openWorktree)")
+	}
+}
 
 func TestParseRemote(t *testing.T) {
 	cases := map[string]string{
@@ -244,6 +254,7 @@ func TestFindCheckout(t *testing.T) {
 }
 
 func TestOpenWorktreeForSameRepoPR(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -268,6 +279,7 @@ func TestOpenWorktreeForSameRepoPR(t *testing.T) {
 }
 
 func TestOpenWorktreeForForkPR(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -293,6 +305,7 @@ func TestOpenWorktreeForForkPR(t *testing.T) {
 // A local branch of the PR's name may hold your commits: it's checked out
 // as it is, never reset to the remote.
 func TestOpenWorktreeKeepsAnExistingBranch(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -329,6 +342,7 @@ func TestExpandPrompt(t *testing.T) {
 }
 
 func TestRemoveWorktreeWithoutASpaceUsesGit(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -369,6 +383,7 @@ func reportFor(reports []map[string]any, key, id string) map[string]any {
 }
 
 func TestTickLabelsSpacesAndAgents(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)
@@ -477,6 +492,7 @@ func TestTickLabelsSpacesAndAgents(t *testing.T) {
 }
 
 func TestTickKeepsLabelsWhenGitHubFails(t *testing.T) {
+	skipWorktreeOnWindows(t)
 	f := gitFixture(t)
 	h := &fakeHerdr{}
 	h.install(t)

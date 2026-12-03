@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -323,16 +322,16 @@ func tick(ctx context.Context, cfg config, force bool) error {
 		return err
 	}
 	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := flock(lock, false); err != nil {
 		if !force {
 			return nil
 		}
 		// A forced tick must see the change it was asked for: wait its turn.
-		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		if err := flock(lock, true); err != nil {
 			return err
 		}
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	defer funlock(lock)
 
 	st := readLabelState()
 	now := nowFn()
